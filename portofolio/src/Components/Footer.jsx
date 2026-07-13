@@ -15,7 +15,7 @@ const Footer = () => {
 
       
         <div className="flex gap-8 text-gray-400">
-          <a href="" className="hover:text-white transition">GitHub</a>
+          <a href="https://github.com/Ben-Be-lab" className="hover:text-white transition">GitHub</a>
           <a href="https://www.linkedin.com/in/asifiwe-ben-bosco-a816a5367/" className="hover:text-white transition">LinkedIn</a>
           <a href="#" className="hover:text-white transition">Twitter</a>
         </div>

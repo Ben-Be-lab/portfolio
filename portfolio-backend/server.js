@@ -2,14 +2,15 @@ import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import nodemailer from 'nodemailer';
+import mongoose from 'mongoose';
 
 dotenv.config();
 const app = express();
 
-// 🔒 Bulletproof Production CORS Configuration
 const allowedOrigins = [
-  'http://localhost:5173', 
-  'http://localhost:3000', 
+  'http://localhost:5173',
+  'http://localhost:3000',
+  'https://portfolio-liart-pi-72.vercel.app',
   'https://portfolio-git-main-bens-projects-c05f07fd.vercel.app'
 ];
 
@@ -19,7 +20,7 @@ app.use(cors({
     if (allowedOrigins.includes(origin)) {
       callback(null, true);
     } else {
-      callback(new Error('Blocked by CORS policy: Origin not allowed.'));
+      callback(new Error('Origin not allowed by CORS policy.'));
     }
   },
   methods: ['GET', 'POST', 'OPTIONS'],
@@ -27,56 +28,139 @@ app.use(cors({
   credentials: true
 }));
 
-app.options('*', cors());
-app.use(express.json()); 
+app.use(express.json({ limit: '10kb' }));
 
-// 🎯 Core API Route to process Portfolio Contact Form submissions
+const contactMessageSchema = new mongoose.Schema({
+  name: { type: String, required: true, maxlength: 100, trim: true },
+  email: { type: String, required: true, maxlength: 254, trim: true, lowercase: true },
+  subject: { type: String, required: true, maxlength: 150, trim: true },
+  message: { type: String, required: true, maxlength: 5000, trim: true },
+  emailNotificationStatus: { type: String, enum: ['pending', 'sent', 'failed'], default: 'pending' },
+}, { timestamps: true });
+
+const ContactMessage = mongoose.model('ContactMessage', contactMessageSchema);
+
+const escapeHtml = (value) => value.replace(/[&<>"']/g, (character) => ({
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+})[character]);
+
+app.get('/api/health', (_req, res) => {
+  const databaseConnected = mongoose.connection.readyState === 1;
+  res.status(databaseConnected ? 200 : 503).json({
+    success: databaseConnected,
+    service: 'portfolio-contact',
+    database: databaseConnected ? 'connected' : 'disconnected',
+  });
+});
+
 app.post('/api/contact', async (req, res) => {
-  try {
-    const { name, email, subject, message } = req.body;
+  const { name, email, subject, message } = req.body ?? {};
+  const fields = { name, email, subject, message };
+  const limits = { name: 100, email: 254, subject: 150, message: 5000 };
 
-    if (!name || !email || !message) {
-      return res.status(400).json({ success: false, error: 'Name, email, and message are required.' });
+  for (const [field, maxLength] of Object.entries(limits)) {
+    if (typeof fields[field] !== 'string' || fields[field].trim().length > maxLength) {
+      return res.status(400).json({ success: false, error: `Please provide a valid ${field} (maximum ${maxLength} characters).` });
     }
+  }
 
-    // 🛠️ Re-create transporter directly inside the route to guarantee fresh Env readings
-    const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST || 'smtp.gmail.com', // Strict fallback to Google
-      port: Number(process.env.SMTP_PORT || 465),     // Strict fallback to Secure Port
-      secure: process.env.SMTP_SECURE === 'true' || !process.env.SMTP_PORT || process.env.SMTP_PORT === '465', 
-      auth: {
-        user: process.env.SMTP_USER || 'benasifiwe5@gmail.com',
-        pass: process.env.SMTP_PASS, // Fetched from Render Dashboard
-      },
-      timeout: 10000 // 10 seconds timeout limit so it never freezes your backend app
+  if (!name.trim() || !email.trim() || !subject.trim() || !message.trim()) {
+    return res.status(400).json({ success: false, error: 'Name, email, subject, and message are required.' });
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    return res.status(400).json({ success: false, error: 'Please provide a valid email address.' });
+  }
+
+  const {
+    SMTP_HOST = 'smtp.gmail.com',
+    SMTP_PORT = '465',
+    SMTP_SECURE,
+    SMTP_USER = 'benasifiwe5@gmail.com',
+    SMTP_PASS,
+    SMTP_FROM = SMTP_USER,
+    CONTACT_TO = 'benasifiwe5@gmail.com',
+  } = process.env;
+  if (!SMTP_PASS) {
+    console.error('Contact email is not configured. Set SMTP_PASS in the backend environment.');
+    return res.status(503).json({ success: false, error: 'The contact service is temporarily unavailable. Please email me directly.' });
+  }
+
+  const safeName = name.trim();
+  const safeEmail = email.trim();
+  const safeSubject = subject.trim();
+  const safeMessage = message.trim();
+  let savedMessage;
+
+  try {
+    savedMessage = await ContactMessage.create({
+      name: safeName,
+      email: safeEmail,
+      subject: safeSubject,
+      message: safeMessage,
     });
+  } catch (error) {
+    console.error('Contact message could not be saved to MongoDB:', error.message);
+    return res.status(503).json({ success: false, error: 'Unable to save your message right now. Please try again later.' });
+  }
 
+  const transporter = nodemailer.createTransport({
+    host: SMTP_HOST,
+    port: Number(SMTP_PORT),
+    secure: SMTP_SECURE ? SMTP_SECURE === 'true' : Number(SMTP_PORT) === 465,
+    auth: { user: SMTP_USER, pass: SMTP_PASS },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 10000,
+  });
+
+  try {
     await transporter.sendMail({
-      from: process.env.SMTP_FROM || 'benasifiwe5@gmail.com',
-      to: process.env.CONTACT_TO || 'benasifiwe5@gmail.com',
-      replyTo: email,
-      subject: subject ? `💼 Portfolio Contact: ${subject}` : `💼 New Message from ${name}`,
-      text: `Name: ${name}\nEmail: ${email}\n\nMessage:\n${message}`,
+      from: SMTP_FROM || SMTP_USER,
+      to: CONTACT_TO,
+      replyTo: safeEmail,
+      subject: `Portfolio contact: ${safeSubject}`,
+      text: `Name: ${safeName}\nEmail: ${safeEmail}\n\nMessage:\n${safeMessage}`,
       html: `
-        <div style="font-family: Arial, sans-serif; padding: 20px; background-color: #f8fafc; border-radius: 8px; max-width: 600px; border: 1px solid #e2e8f0;">
-          <h3 style="color: #0ea5e9; border-bottom: 2px solid #e2e8f0; padding-bottom: 8px; margin-top: 0;">New Portfolio Contact</h3>
-          <p style="margin: 8px 0;"><strong>Name:</strong> ${name}</p>
-          <p style="margin: 8px 0;"><strong>Email:</strong> <a href="mailto:${email}" style="color: #0ea5e9; text-decoration: none;">${email}</a></p>
-          <p style="margin: 8px 0;"><strong>Subject:</strong> ${subject || 'Not provided'}</p>
-          <div style="margin-top: 15px; padding: 15px; background: #ffffff; border-left: 4px solid #0ea5e9; border-radius: 4px; box-shadow: inset 0 1px 2px rgba(0,0,0,0.05);">
-            <p style="margin: 0; white-space: pre-line; color: #334155; line-height: 1.5;">${message}</p>
-          </div>
-          <p style="font-size: 11px; color: #94a3b8; margin-top: 25px; border-top: 1px solid #f1f5f9; padding-top: 10px;">Sent securely via your portfolio-backend notification service.</p>
+        <div style="font-family: Arial, sans-serif; padding: 20px; max-width: 600px;">
+          <h2>New portfolio contact</h2>
+          <p><strong>Name:</strong> ${escapeHtml(safeName)}</p>
+          <p><strong>Email:</strong> ${escapeHtml(safeEmail)}</p>
+          <p><strong>Subject:</strong> ${escapeHtml(safeSubject)}</p>
+          <p style="white-space: pre-line;">${escapeHtml(safeMessage)}</p>
         </div>
       `,
     });
-    
-    console.log(`✉️ Email successfully dispatched for ${name}!`);
-    return res.status(201).json({ success: true, message: 'Message sent successfully!' });
 
+    try {
+      await ContactMessage.updateOne(
+        { _id: savedMessage._id },
+        { $set: { emailNotificationStatus: 'sent' } },
+      );
+    } catch (error) {
+      console.error('Email was sent, but notification status could not be updated:', error.message);
+    }
+    console.info('Portfolio contact email sent and message saved.');
+    return res.status(201).json({ success: true, message: 'Message sent successfully.' });
   } catch (error) {
-    console.error('❌ Mail dispatch failed:', error.message);
-    return res.status(500).json({ success: false, error: `Server Email Error: ${error.message}` });
+    console.error('Contact email delivery failed:', error.message);
+    try {
+      await ContactMessage.updateOne(
+        { _id: savedMessage._id },
+        { $set: { emailNotificationStatus: 'failed' } },
+      );
+    } catch (statusError) {
+      console.error('Email failed and notification status could not be updated:', statusError.message);
+    }
+    return res.status(502).json({
+      success: false,
+      stored: true,
+      error: 'Your message was saved, but the email notification could not be sent. Please email me directly if you need a quick reply.',
+    });
   }
 });
 
@@ -85,8 +169,20 @@ app.use((req, res) => {
   res.status(404).json({ success: false, message: 'API route not found.' });
 });
 
-// 🚀 Crucial Render binding patch
-const PORT = process.env.PORT || 10000; 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`📡 Server running completely clean on port ${PORT}`);
-});
+const PORT = process.env.PORT || 10000;
+const { MONGODB_URI } = process.env;
+
+if (!MONGODB_URI) {
+  console.error('MONGODB_URI is required to start the contact service.');
+  process.exitCode = 1;
+} else {
+  try {
+    await mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
+    app.listen(PORT, '0.0.0.0', () => {
+      console.info(`Portfolio contact service listening on port ${PORT}; MongoDB connected.`);
+    });
+  } catch (error) {
+    console.error('Could not connect to MongoDB:', error.message);
+    process.exitCode = 1;
+  }
+}

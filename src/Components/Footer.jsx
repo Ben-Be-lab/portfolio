@@ -1,25 +1,13 @@
-import React from 'react'
-
 const Footer = () => {
   return (
-    <footer className="bg-slate-900 text-white py-12 px-6">
-      <div className="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center gap-8">
-        
-        
-        <div>
-        
-          <p className="text-gray-400 mt-2 text-sm">
-            © 2026 Built with React & Tailwind CSS.
-          </p>
+    <footer className="border-t border-black/10 bg-white px-5 py-10 text-black">
+      <div className="mx-auto flex max-w-6xl flex-col justify-between gap-6 sm:flex-row sm:items-center">
+        <p className="text-sm text-black">© 2026 Asifiwe Ben Bosco. Built with React & Tailwind CSS.</p>
+        <div className="flex gap-6 text-sm font-semibold text-black">
+          <a href="https://github.com/Ben-Be-lab" target="_blank" rel="noreferrer" className="transition hover:text-black">GitHub</a>
+          <a href="https://www.linkedin.com/in/asifiwe-ben-bosco-a816a5367/" target="_blank" rel="noreferrer" className="transition hover:text-black">LinkedIn</a>
+          <a href="mailto:benasifiwe5@gmail.com" className="transition hover:text-black">Email</a>
         </div>
-
-      
-        <div className="flex gap-8 text-gray-400">
-          <a href="" className="hover:text-white transition">GitHub</a>
-          <a href="https://www.linkedin.com/in/asifiwe-ben-bosco-a816a5367/" className="hover:text-white transition">LinkedIn</a>
-          <a href="#" className="hover:text-white transition">Twitter</a>
-        </div>
-        
       </div>
     </footer>
   )

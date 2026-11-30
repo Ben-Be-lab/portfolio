@@ -1,73 +1,53 @@
-import React from 'react';
+import { Link } from 'react-router-dom'
+
 
 const About = () => {
   return (
-    <section className="max-w-3xl mx-auto py-16 px-6 font-sans text-gray-800">
-      
-      <div className="border-b-2 border-blue-500 pb-6 mb-10">
-        <h1 className="text-5xl font-extrabold tracking-tight mb-2">
-          Hi, I'm <span className="text-blue-600">Ben.</span> 
-        </h1>
-        <p className="text-xl text-gray-500 italic">
-          Part Human, Part Compiler.
-        </p>
-      </div>
-
-      
-      <div className="space-y-8 text-lg leading-relaxed">
-        <p>
-          I’ve spent the last year transitioning from <code className="bg-gray-100 px-2 py-1 rounded text-pink-600">"What is a div?"</code> 
-          to building full-stack applications. It’s been a wild ride of brackets, semicolons, and a 
-          disturbing amount of coffee.
-        </p>
-
-        <p>
-          I love the logic of the server, the chaos of the frontend, and that rare, 
-          beautiful feeling of seeing <span className="font-bold text-green-600">0 Errors, 0 Warnings</span> in the console.
-        </p>
-
-        
-        <div className="bg-blue-50 border-l-4 border-blue-500 p-8 rounded-r-lg shadow-sm">
-          <h2 className="text-2xl font-bold mb-4 text-blue-900 underline ">
-            What I’m Building Right Now 
-          </h2>
-          <p className="mb-4">
-            I’m currently collaborating on a <strong>Full-Stack Community Hub</strong>. 
-            We’re digitizing local services—making it so you can find a plumber or a tutor 
-            online instead of wandering the streets face-to-face.
-          </p>
-          <div className="flex flex-wrap gap-3 mt-4">
-            <span className="bg-white px-3 py-1 rounded-full text-sm font-semibold border border-blue-200">#React</span>
-            <span className="bg-white px-3 py-1 rounded-full text-sm font-semibold border border-blue-200">#FullStack</span>
-            <span className="bg-white px-3 py-1 rounded-full text-sm font-semibold border border-blue-200">#TailwindCSS</span>
-            <span className="bg-white px-3 py-1 rounded-full text-sm font-semibold border border-blue-200">#TeamCollab</span>
+    <main className="bg-white">
+      <section className="mx-auto max-w-6xl px-5 py-20 sm:px-8 sm:py-24">
+        <div className="grid gap-12 lg:grid-cols-[0.8fr_1.2fr]">
+          <div>
+            <p className="text-sm font-bold uppercase tracking-[0.2em] text-orange-600">About me</p>
+            <h1 className="mt-4 text-4xl font-black tracking-tight text-black sm:text-5xl">
+              Technology, hospitality, and people-first problem solving.
+            </h1>
+          </div>
+          <div className="space-y-6 text-lg leading-8 text-black">
+            <p>I am Asifiwe Ben Bosco, a software development graduate and tourism and destination management specialist based in Kigali, Rwanda.</p>
+            <p>My work combines full-stack development skills with experience in customer care, tour operations, and community-based tourism. That combination helps me approach software from both a technical and human perspective.</p>
+            <p>I am focused on React, React Native, Node.js, Express.js, REST APIs, MongoDB, and accessible user-centered interfaces.</p>
           </div>
         </div>
 
-        
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-6">
-          <div className="p-4 border border-gray-200 rounded-xl hover:shadow-md transition-shadow">
-            <h3 className="font-bold text-blue-600 mb-2 ">The "Ben" Status Report</h3>
-            <ul className="list-disc list-inside space-y-1 text-gray-600">
-              <li>Status: Active & Learning</li>
-              <li>Coffee Level: Critical</li>
-              <li>Git Merges: Getting better</li>
-            </ul>
-          </div>
-          <div className="p-4 border border-gray-200 rounded-xl hover:shadow-md transition-shadow">
-            <h3 className="font-bold text-blue-600 mb-2 ">My Philosophy</h3>
-            <p className="text-gray-600">
-              If it isn't broken, I'll probably find a way to "optimize" it until it is.
-            </p>
-          </div>
+        <div className="mt-16 grid gap-px overflow-hidden rounded-xl border border-black/10 bg-white sm:grid-cols-3">
+          {[
+            ['12 months', 'Software development training'],
+            ['React & React Native', 'Responsive web and mobile development'],
+            ['Tourism & hospitality', 'Guest service and community tourism experience'],
+          ].map(([value, label]) => (
+            <div key={label} className="bg-white px-7 py-9">
+              <p className="text-2xl font-black text-black">{value}</p>
+              <p className="mt-2 text-sm leading-6 text-black">{label}</p>
+            </div>
+          ))}
         </div>
-      </div>
 
-      <footer className="mt-16 pt-8 border-t border-gray-100 text-center">
-        <p className="text-gray-600">Currently looking for my next challenge. Let’s chat!</p>
-      </footer>
-    </section>
-  );
+        <div className="mt-16 grid gap-8 lg:grid-cols-2">
+          <article className="rounded-xl bg-white p-8 text-black sm:p-10">
+            <p className="text-sm font-bold uppercase tracking-[0.18em] text-orange-600">Current focus</p>
+            <h2 className="mt-4 text-3xl font-bold">Building useful digital products</h2>
+            <p className="mt-5 leading-7 text-black">I am collaborating on a full-stack community hub that connects people with local services, using React, Tailwind CSS, Node.js, Express.js, and MongoDB.</p>
+          </article>
+          <article className="rounded-xl border border-black/10 p-8 sm:p-10">
+            <p className="text-sm font-bold uppercase tracking-[0.18em] text-orange-600">How I work</p>
+            <h2 className="mt-4 text-3xl font-bold text-black">Clear, collaborative, dependable</h2>
+            <p className="mt-5 leading-7 text-black">I value clear communication, thoughtful design, practical implementation, and reliable delivery. I work independently or with multidisciplinary teams.</p>
+            <Link to="/contact" className="mt-7 inline-block font-bold text-black hover:text-black">Let&apos;s work together →</Link>
+          </article>
+        </div>
+      </section>
+    </main>
+  )
 };
 
 export default About;

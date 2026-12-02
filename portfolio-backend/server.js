@@ -1,7 +1,6 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
-import nodemailer from 'nodemailer';
 import mongoose from 'mongoose';
 
 dotenv.config();
@@ -76,20 +75,6 @@ app.post('/api/contact', async (req, res) => {
     return res.status(400).json({ success: false, error: 'Please provide a valid email address.' });
   }
 
-  const {
-    SMTP_HOST = 'smtp.gmail.com',
-    SMTP_PORT = '465',
-    SMTP_SECURE,
-    SMTP_USER = 'benasifiwe5@gmail.com',
-    SMTP_PASS,
-    SMTP_FROM = SMTP_USER,
-    CONTACT_TO = 'benasifiwe5@gmail.com',
-  } = process.env;
-  if (!SMTP_PASS) {
-    console.error('Contact email is not configured. Set SMTP_PASS in the backend environment.');
-    return res.status(503).json({ success: false, error: 'The contact service is temporarily unavailable. Please email me directly.' });
-  }
-
   const safeName = name.trim();
   const safeEmail = email.trim();
   const safeSubject = subject.trim();
@@ -108,33 +93,49 @@ app.post('/api/contact', async (req, res) => {
     return res.status(503).json({ success: false, error: 'Unable to save your message right now. Please try again later.' });
   }
 
-  const transporter = nodemailer.createTransport({
-    host: SMTP_HOST,
-    port: Number(SMTP_PORT),
-    secure: SMTP_SECURE ? SMTP_SECURE === 'true' : Number(SMTP_PORT) === 465,
-    auth: { user: SMTP_USER, pass: SMTP_PASS },
-    connectionTimeout: 10000,
-    greetingTimeout: 10000,
-    socketTimeout: 10000,
-  });
-
   try {
-    await transporter.sendMail({
-      from: SMTP_FROM || SMTP_USER,
-      to: CONTACT_TO,
-      replyTo: safeEmail,
-      subject: `Portfolio contact: ${safeSubject}`,
-      text: `Name: ${safeName}\nEmail: ${safeEmail}\n\nMessage:\n${safeMessage}`,
-      html: `
-        <div style="font-family: Arial, sans-serif; padding: 20px; max-width: 600px;">
-          <h2>New portfolio contact</h2>
-          <p><strong>Name:</strong> ${escapeHtml(safeName)}</p>
-          <p><strong>Email:</strong> ${escapeHtml(safeEmail)}</p>
-          <p><strong>Subject:</strong> ${escapeHtml(safeSubject)}</p>
-          <p style="white-space: pre-line;">${escapeHtml(safeMessage)}</p>
-        </div>
-      `,
+    const { RESEND_API_KEY, RESEND_FROM, CONTACT_TO = 'benasifiwe5@gmail.com' } = process.env;
+    if (!RESEND_API_KEY || !RESEND_FROM) {
+      throw new Error('Resend is not configured. Set RESEND_API_KEY and RESEND_FROM.');
+    }
+
+    const resendResponse = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${RESEND_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({
+        from: RESEND_FROM,
+        to: [CONTACT_TO],
+        reply_to: safeEmail,
+        subject: `Portfolio contact: ${safeSubject}`,
+        text: `Name: ${safeName}\nEmail: ${safeEmail}\n\nMessage:\n${safeMessage}`,
+        html: `
+          <div style="font-family: Arial, sans-serif; padding: 20px; max-width: 600px;">
+            <h2>New portfolio contact</h2>
+            <p><strong>Name:</strong> ${escapeHtml(safeName)}</p>
+            <p><strong>Email:</strong> ${escapeHtml(safeEmail)}</p>
+            <p><strong>Subject:</strong> ${escapeHtml(safeSubject)}</p>
+            <p style="white-space: pre-line;">${escapeHtml(safeMessage)}</p>
+          </div>
+        `,
+      }),
     });
+
+    const responseText = await resendResponse.text();
+    let resendResult;
+    try {
+      resendResult = JSON.parse(responseText);
+    } catch {
+      throw new Error(`Resend returned an invalid response (HTTP ${resendResponse.status}).`);
+    }
+
+    if (!resendResponse.ok) {
+      const providerError = resendResult.message || resendResult.name || 'Unknown provider error';
+      throw new Error(`Resend rejected the email (HTTP ${resendResponse.status}): ${providerError}`);
+    }
 
     try {
       await ContactMessage.updateOne(

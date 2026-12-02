@@ -1,8 +1,9 @@
 # Portfolio contact service
 
 The contact form submits to `POST /api/contact`. The service validates each
-submission, saves it in MongoDB, and sends an email notification to `CONTACT_TO`.
-There is deliberately no public endpoint for reading stored messages.
+submission, saves it in MongoDB, and sends an email notification through Gmail
+to `CONTACT_TO`. There is deliberately no public endpoint for reading stored
+messages.
 
 ## Configure MongoDB Atlas
 
@@ -16,23 +17,30 @@ There is deliberately no public endpoint for reading stored messages.
    the password placeholder, and set the database name to `portfolio`.
    URL-encode special characters in the database password.
 
+## Configure Gmail
+
+1. Enable 2-Step Verification on the Gmail account that will send notifications.
+2. Open that Google account's **Security** settings and create an **App
+   password** for Mail. Use the generated app password, not your normal Gmail
+   password.
+3. Use that Gmail address as `SMTP_USER` and the app password as `SMTP_PASS`.
+
 ## Configure the backend
 
 Set these variables in the backend hosting service:
 
 - `MONGODB_URI`: Atlas connection string from the previous section.
-- `SMTP_PASS`: a newly created email-provider app password / SMTP credential.
-- `CONTACT_TO`: inbox where messages should arrive (for example,
-  `benasifiwe5@gmail.com`).
-- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, and `SMTP_FROM` if you use settings
-  other than the defaults in `.env.example`.
+- `SMTP_USER`: Gmail address used to send notifications.
+- `SMTP_PASS`: Gmail App Password. Keep it secret; do not use your regular
+  account password.
+- `CONTACT_TO`: inbox where contact messages should arrive.
 
 Never commit `.env` or paste real credentials into source code. The service
 requires MongoDB to be reachable before it starts. `/api/health` reports whether
 MongoDB is connected.
 
 For local development, create `portfolio-backend/.env` from `.env.example`,
-fill in valid credentials, then run:
+fill in valid MongoDB and Gmail credentials, then run:
 
 ```sh
 npm install

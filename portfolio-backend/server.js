@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import nodemailer from 'nodemailer';
 import mongoose from 'mongoose';
 
 dotenv.config();
@@ -94,48 +95,35 @@ app.post('/api/contact', async (req, res) => {
   }
 
   try {
-    const { RESEND_API_KEY, RESEND_FROM, CONTACT_TO = 'benasifiwe5@gmail.com' } = process.env;
-    if (!RESEND_API_KEY || !RESEND_FROM) {
-      throw new Error('Resend is not configured. Set RESEND_API_KEY and RESEND_FROM.');
+    const { SMTP_USER, SMTP_PASS, CONTACT_TO = 'benasifiwe5@gmail.com' } = process.env;
+    if (!SMTP_USER || !SMTP_PASS) {
+      throw new Error('Gmail is not configured. Set SMTP_USER and SMTP_PASS.');
     }
 
-    const resendResponse = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${RESEND_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      signal: AbortSignal.timeout(15000),
-      body: JSON.stringify({
-        from: RESEND_FROM,
-        to: [CONTACT_TO],
-        reply_to: safeEmail,
-        subject: `Portfolio contact: ${safeSubject}`,
-        text: `Name: ${safeName}\nEmail: ${safeEmail}\n\nMessage:\n${safeMessage}`,
-        html: `
-          <div style="font-family: Arial, sans-serif; padding: 20px; max-width: 600px;">
-            <h2>New portfolio contact</h2>
-            <p><strong>Name:</strong> ${escapeHtml(safeName)}</p>
-            <p><strong>Email:</strong> ${escapeHtml(safeEmail)}</p>
-            <p><strong>Subject:</strong> ${escapeHtml(safeSubject)}</p>
-            <p style="white-space: pre-line;">${escapeHtml(safeMessage)}</p>
-          </div>
-        `,
-      }),
+    const transporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: { user: SMTP_USER, pass: SMTP_PASS },
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
     });
 
-    const responseText = await resendResponse.text();
-    let resendResult;
-    try {
-      resendResult = JSON.parse(responseText);
-    } catch {
-      throw new Error(`Resend returned an invalid response (HTTP ${resendResponse.status}).`);
-    }
-
-    if (!resendResponse.ok) {
-      const providerError = resendResult.message || resendResult.name || 'Unknown provider error';
-      throw new Error(`Resend rejected the email (HTTP ${resendResponse.status}): ${providerError}`);
-    }
+    await transporter.sendMail({
+      from: SMTP_USER,
+      to: CONTACT_TO,
+      replyTo: safeEmail,
+      subject: `Portfolio contact: ${safeSubject}`,
+      text: `Name: ${safeName}\nEmail: ${safeEmail}\n\nMessage:\n${safeMessage}`,
+      html: `
+        <div style="font-family: Arial, sans-serif; padding: 20px; max-width: 600px;">
+          <h2>New portfolio contact</h2>
+          <p><strong>Name:</strong> ${escapeHtml(safeName)}</p>
+          <p><strong>Email:</strong> ${escapeHtml(safeEmail)}</p>
+          <p><strong>Subject:</strong> ${escapeHtml(safeSubject)}</p>
+          <p style="white-space: pre-line;">${escapeHtml(safeMessage)}</p>
+        </div>
+      `,
+    });
 
     try {
       await ContactMessage.updateOne(

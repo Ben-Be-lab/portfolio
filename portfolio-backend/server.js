@@ -13,7 +13,6 @@ const allowedOrigins = [
   'https://portfolio-liart-pi-72.vercel.app',
 ];
 
-// Matches your Vercel preview URLs (e.g. portfolio-1wp60z9do-bens-projects-c05f07fd.vercel.app)
 const vercelPreviewPattern = /^https:\/\/portfolio-[a-z0-9-]+-bens-projects-c05f07fd\.vercel\.app$/;
 
 app.use(cors({
@@ -72,4 +71,128 @@ app.post('/api/contact', async (req, res) => {
 
   for (const [field, maxLength] of Object.entries(limits)) {
     if (typeof fields[field] !== 'string' || fields[field].trim().length > maxLength) {
-      return res.status(400).json
+      return res.status(400).json({
+        success: false,
+        error: `Please provide a valid ${field} (maximum ${maxLength} characters).`,
+      });
+    }
+  }
+
+  if (!name.trim() || !email.trim() || !subject.trim() || !message.trim()) {
+    return res.status(400).json({
+      success: false,
+      error: 'Name, email, subject, and message are required.',
+    });
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    return res.status(400).json({
+      success: false,
+      error: 'Please provide a valid email address.',
+    });
+  }
+
+  const safeName = name.trim();
+  const safeEmail = email.trim();
+  const safeSubject = subject.trim();
+  const safeMessage = message.trim();
+  let savedMessage;
+
+  try {
+    savedMessage = await ContactMessage.create({
+      name: safeName,
+      email: safeEmail,
+      subject: safeSubject,
+      message: safeMessage,
+    });
+  } catch (error) {
+    console.error('Contact message could not be saved to MongoDB:', error.message);
+    return res.status(503).json({
+      success: false,
+      error: 'Unable to save your message right now. Please try again later.',
+    });
+  }
+
+  const { EMAIL_USER, CONTACT_TO } = process.env;
+  const recipient = CONTACT_TO || EMAIL_USER;
+  const transporter = createMailTransporter();
+
+  if (!transporter || !recipient) {
+    console.error('Contact email skipped: EMAIL_USER, EMAIL_PASS, or CONTACT_TO is not configured.');
+    await ContactMessage.updateOne(
+      { _id: savedMessage._id },
+      { $set: { emailNotificationStatus: 'failed' } },
+    ).catch((statusError) => {
+      console.error('Could not mark emailNotificationStatus as failed:', statusError.message);
+    });
+
+    return res.status(201).json({
+      success: true,
+      stored: true,
+      emailSent: false,
+      message: 'Message saved successfully.',
+    });
+  }
+
+  try {
+    await transporter.sendMail({
+      from: `"Portfolio Contact" <${EMAIL_USER}>`,
+      to: recipient,
+      replyTo: safeEmail,
+      subject: `Portfolio: ${safeSubject}`,
+      text: `From: ${safeName} <${safeEmail}>\n\n${safeMessage}`,
+    });
+
+    await ContactMessage.updateOne(
+      { _id: savedMessage._id },
+      { $set: { emailNotificationStatus: 'sent' } },
+    ).catch((error) => {
+      console.error('Email was sent, but notification status could not be updated:', error.message);
+    });
+
+    console.info('Portfolio contact email sent and message saved.');
+    return res.status(201).json({
+      success: true,
+      stored: true,
+      emailSent: true,
+      message: 'Message sent successfully.',
+    });
+  } catch (error) {
+    console.error('Contact email delivery failed:', error.message);
+    await ContactMessage.updateOne(
+      { _id: savedMessage._id },
+      { $set: { emailNotificationStatus: 'failed' } },
+    ).catch((statusError) => {
+      console.error('Email failed and notification status could not be updated:', statusError.message);
+    });
+
+    return res.status(201).json({
+      success: true,
+      stored: true,
+      emailSent: false,
+      message: 'Message saved successfully.',
+    });
+  }
+});
+
+app.use((req, res) => {
+  res.status(404).json({ success: false, message: 'API route not found.' });
+});
+
+const PORT = process.env.PORT || 10000;
+const { MONGODB_URI } = process.env;
+
+if (!MONGODB_URI) {
+  console.error('MONGODB_URI is required to start the contact service.');
+  process.exitCode = 1;
+} else {
+  try {
+    await mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
+    app.listen(PORT, '0.0.0.0', () => {
+      console.info(`Portfolio contact service listening on port ${PORT}; MongoDB connected.`);
+    });
+  } catch (error) {
+    console.error('Could not connect to MongoDB:', error.message);
+    process.exitCode = 1;
+  }
+}

@@ -1,7 +1,6 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
-import nodemailer from 'nodemailer';
 import mongoose from 'mongoose';
 
 dotenv.config();
@@ -95,35 +94,41 @@ app.post('/api/contact', async (req, res) => {
   }
 
   try {
-    const { SMTP_USER, SMTP_PASS, CONTACT_TO = 'benasifiwe5@gmail.com' } = process.env;
-    if (!SMTP_USER || !SMTP_PASS) {
-      throw new Error('Gmail is not configured. Set SMTP_USER and SMTP_PASS.');
+    const { GMAIL_BRIDGE_URL, GMAIL_BRIDGE_SECRET, CONTACT_TO = 'benasifiwe5@gmail.com' } = process.env;
+    if (!GMAIL_BRIDGE_URL || !GMAIL_BRIDGE_SECRET) {
+      throw new Error('Gmail bridge is not configured. Set GMAIL_BRIDGE_URL and GMAIL_BRIDGE_SECRET.');
     }
 
-    const transporter = nodemailer.createTransport({
-      service: 'gmail',
-      auth: { user: SMTP_USER, pass: SMTP_PASS },
-      connectionTimeout: 10000,
-      greetingTimeout: 10000,
-      socketTimeout: 15000,
+    const bridgeUrl = new URL(GMAIL_BRIDGE_URL);
+    if (bridgeUrl.protocol !== 'https:') {
+      throw new Error('GMAIL_BRIDGE_URL must use HTTPS.');
+    }
+
+    const bridgeResponse = await fetch(bridgeUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(20000),
+      body: JSON.stringify({
+        secret: GMAIL_BRIDGE_SECRET,
+        recipient: CONTACT_TO,
+        name: safeName,
+        email: safeEmail,
+        subject: safeSubject,
+        message: safeMessage,
+      }),
     });
 
-    await transporter.sendMail({
-      from: SMTP_USER,
-      to: CONTACT_TO,
-      replyTo: safeEmail,
-      subject: `Portfolio contact: ${safeSubject}`,
-      text: `Name: ${safeName}\nEmail: ${safeEmail}\n\nMessage:\n${safeMessage}`,
-      html: `
-        <div style="font-family: Arial, sans-serif; padding: 20px; max-width: 600px;">
-          <h2>New portfolio contact</h2>
-          <p><strong>Name:</strong> ${escapeHtml(safeName)}</p>
-          <p><strong>Email:</strong> ${escapeHtml(safeEmail)}</p>
-          <p><strong>Subject:</strong> ${escapeHtml(safeSubject)}</p>
-          <p style="white-space: pre-line;">${escapeHtml(safeMessage)}</p>
-        </div>
-      `,
-    });
+    const responseText = await bridgeResponse.text();
+    let bridgeResult;
+    try {
+      bridgeResult = JSON.parse(responseText);
+    } catch {
+      throw new Error(`Gmail bridge returned an invalid response (HTTP ${bridgeResponse.status}).`);
+    }
+
+    if (!bridgeResponse.ok || !bridgeResult.success) {
+      throw new Error(bridgeResult.error || `Gmail bridge request failed (HTTP ${bridgeResponse.status}).`);
+    }
 
     try {
       await ContactMessage.updateOne(
@@ -153,7 +158,6 @@ app.post('/api/contact', async (req, res) => {
   }
 });
 
-// Fallback 404 Route handler
 app.use((req, res) => {
   res.status(404).json({ success: false, message: 'API route not found.' });
 });

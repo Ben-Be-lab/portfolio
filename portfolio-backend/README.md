@@ -1,9 +1,10 @@
 # Portfolio contact service
 
 The contact form submits to `POST /api/contact`. The service validates each
-submission, saves it in MongoDB, and sends an email notification through Gmail
-to `CONTACT_TO`. There is deliberately no public endpoint for reading stored
-messages.
+submission, saves it in MongoDB, and sends an email notification through a
+Google Apps Script web app to `CONTACT_TO`. This HTTPS bridge uses the Gmail
+account that owns the script, avoiding an outbound SMTP connection from Render.
+There is deliberately no public endpoint for reading stored messages.
 
 ## Configure MongoDB Atlas
 
@@ -17,22 +18,38 @@ messages.
    the password placeholder, and set the database name to `portfolio`.
    URL-encode special characters in the database password.
 
-## Configure Gmail
+## Configure the Gmail bridge
 
-1. Enable 2-Step Verification on the Gmail account that will send notifications.
-2. Open that Google account's **Security** settings and create an **App
-   password** for Mail. Use the generated app password, not your normal Gmail
-   password.
-3. Use that Gmail address as `SMTP_USER` and the app password as `SMTP_PASS`.
+1. Sign in to Google with the Gmail account that should send the notifications
+   and open [Google Apps Script](https://script.google.com/home).
+2. Create a new project and replace the starter code with
+   `portfolio-backend/google-apps-script.js` from this repository.
+3. In **Project Settings → Script Properties**, add `CONTACT_FORM_SECRET`.
+   Set its value to a long, random secret (at least 32 characters). Keep it
+   private.
+4. In the function selector, choose `authorizeGmail`, click **Run**, and
+   approve the requested Gmail permission.
+5. Choose **Deploy → New deployment → Web app**. Set **Execute as** to **Me**
+   and **Who has access** to **Anyone**, then deploy. Copy the web app URL
+   ending in `/exec`.
+6. In Render's backend service environment, set:
+   - `GMAIL_BRIDGE_URL`: the deployed web app URL ending in `/exec`.
+   - `GMAIL_BRIDGE_SECRET`: the exact same secret as the Apps Script property.
+   - `CONTACT_TO`: the inbox where you want to receive contact messages.
+7. Save the environment changes and redeploy/restart the Render service.
+
+The web app must be accessible to anyone so Render can call it, but it rejects
+requests without the shared secret. If you change the Apps Script code later,
+create a new version from **Deploy → Manage deployments → Edit → New version**.
 
 ## Configure the backend
 
 Set these variables in the backend hosting service:
 
 - `MONGODB_URI`: Atlas connection string from the previous section.
-- `SMTP_USER`: Gmail address used to send notifications.
-- `SMTP_PASS`: Gmail App Password. Keep it secret; do not use your regular
-  account password.
+- `GMAIL_BRIDGE_URL`: deployed Google Apps Script web app URL.
+- `GMAIL_BRIDGE_SECRET`: shared secret configured in Apps Script. Keep it
+  private.
 - `CONTACT_TO`: inbox where contact messages should arrive.
 
 Never commit `.env` or paste real credentials into source code. The service
@@ -40,7 +57,7 @@ requires MongoDB to be reachable before it starts. `/api/health` reports whether
 MongoDB is connected.
 
 For local development, create `portfolio-backend/.env` from `.env.example`,
-fill in valid MongoDB and Gmail credentials, then run:
+fill in valid MongoDB and Gmail bridge settings, then run:
 
 ```sh
 npm install

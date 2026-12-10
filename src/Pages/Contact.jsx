@@ -24,8 +24,12 @@ const Contact = () => {
       const data = await response.json()
 
       if (response.ok && data.success) {
-        setStatus('success')
-        setFormData({ name: '', email: '', subject: '', message: '' })
+        if (data.emailSent) {
+          setStatus('success')
+          setFormData({ name: '', email: '', subject: '', message: '' })
+        } else {
+          setStatus('email-failed')
+        }
       } else {
         setStatus(data.error || 'Unable to send your message.')
       }
@@ -132,7 +136,7 @@ const Contact = () => {
                 aria-live="polite"
                 className={`text-sm ${status === 'success' ? 'text-orange-600' : 'text-black'}`}
               >
-                {status === 'sending' ? 'Sending your message…' : status === 'success' ? 'Your message was sent. Thank you for reaching out.' : status}
+                {status === 'sending' ? 'Sending your message…' : status === 'success' ? 'Your message was sent. Thank you for reaching out.' : status === 'email-failed' ? 'Your message was saved, but the email could not be delivered. Please contact me directly by email.' : status}
               </p>
             )}
           </form>

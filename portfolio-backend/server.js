@@ -40,18 +40,74 @@ const contactMessageSchema = new mongoose.Schema({
 const ContactMessage = mongoose.models.ContactMessage || mongoose.model('ContactMessage', contactMessageSchema);
 
 function createMailTransporter() {
-  const { EMAIL_USER, EMAIL_PASS } = process.env;
-  if (!EMAIL_USER || !EMAIL_PASS) {
+  const {
+    SMTP_HOST = 'smtp.gmail.com',
+    SMTP_PORT = '465',
+    SMTP_SECURE,
+    SMTP_USER,
+    SMTP_PASS,
+    SMTP_FROM,
+  } = process.env;
+  if (!SMTP_USER || !SMTP_PASS) {
     return null;
   }
 
-  return nodemailer.createTransport({
-    host: 'smtp.gmail.com',
-    port: 465,
-    secure: true,
-    auth: { user: EMAIL_USER, pass: EMAIL_PASS },
-    connectionTimeout: 10000,
-    socketTimeout: 15000,
+  const port = Number(SMTP_PORT);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('SMTP_PORT must be a valid port number.');
+  }
+
+  return {
+    from: SMTP_FROM || SMTP_USER,
+    transporter: nodemailer.createTransport({
+      host: SMTP_HOST,
+      port,
+      secure: SMTP_SECURE === undefined ? port === 465 : SMTP_SECURE === 'true',
+      auth: { user: SMTP_USER, pass: SMTP_PASS },
+      connectionTimeout: 10000,
+      socketTimeout: 15000,
+    }),
+  };
+}
+
+async function sendContactEmail({ recipient, name, email, subject, message }) {
+  const { GMAIL_BRIDGE_URL, GMAIL_BRIDGE_SECRET } = process.env;
+
+  if (GMAIL_BRIDGE_URL || GMAIL_BRIDGE_SECRET) {
+    if (!GMAIL_BRIDGE_URL || !GMAIL_BRIDGE_SECRET) {
+      throw new Error('Both GMAIL_BRIDGE_URL and GMAIL_BRIDGE_SECRET are required.');
+    }
+
+    const response = await fetch(GMAIL_BRIDGE_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        secret: GMAIL_BRIDGE_SECRET,
+        recipient,
+        name,
+        email,
+        subject,
+        message,
+      }),
+    });
+    const result = await response.json();
+    if (!response.ok || result.success !== true) {
+      throw new Error(result.error || `Gmail bridge returned HTTP ${response.status}.`);
+    }
+    return;
+  }
+
+  const mail = createMailTransporter();
+  if (!mail) {
+    throw new Error('Configure the Gmail bridge or SMTP_USER and SMTP_PASS.');
+  }
+
+  await mail.transporter.sendMail({
+    from: `"Portfolio Contact" <${mail.from}>`,
+    to: recipient,
+    replyTo: email,
+    subject: `Portfolio: ${subject}`,
+    text: `From: ${name} <${email}>\n\n${message}`,
   });
 }
 
@@ -113,34 +169,20 @@ app.post('/api/contact', async (req, res) => {
     });
   }
 
-  const { EMAIL_USER, CONTACT_TO } = process.env;
-  const recipient = CONTACT_TO || EMAIL_USER;
-  const transporter = createMailTransporter();
-
-  if (!transporter || !recipient) {
-    console.error('Contact email skipped: EMAIL_USER, EMAIL_PASS, or CONTACT_TO is not configured.');
-    await ContactMessage.updateOne(
-      { _id: savedMessage._id },
-      { $set: { emailNotificationStatus: 'failed' } },
-    ).catch((statusError) => {
-      console.error('Could not mark emailNotificationStatus as failed:', statusError.message);
-    });
-
-    return res.status(201).json({
-      success: true,
-      stored: true,
-      emailSent: false,
-      message: 'Message saved successfully.',
-    });
-  }
+  const { CONTACT_TO, SMTP_USER } = process.env;
+  const recipient = CONTACT_TO || SMTP_USER;
 
   try {
-    await transporter.sendMail({
-      from: `"Portfolio Contact" <${EMAIL_USER}>`,
-      to: recipient,
-      replyTo: safeEmail,
-      subject: `Portfolio: ${safeSubject}`,
-      text: `From: ${safeName} <${safeEmail}>\n\n${safeMessage}`,
+    if (!recipient) {
+      throw new Error('CONTACT_TO is required to deliver contact emails.');
+    }
+
+    await sendContactEmail({
+      recipient,
+      name: safeName,
+      email: safeEmail,
+      subject: safeSubject,
+      message: safeMessage,
     });
 
     await ContactMessage.updateOne(

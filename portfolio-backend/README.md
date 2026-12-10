@@ -42,6 +42,11 @@ The web app must be accessible to anyone so Render can call it, but it rejects
 requests without the shared secret. If you change the Apps Script code later,
 create a new version from **Deploy → Manage deployments → Edit → New version**.
 
+The Gmail bridge is preferred for hosted deployments. As a fallback, the service
+also supports SMTP with `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`,
+`SMTP_PASS`, and optionally `SMTP_FROM`. Gmail SMTP requires an App Password;
+some hosts block outbound SMTP, in which case use the bridge instead.
+
 ## Configure the backend
 
 Set these variables in the backend hosting service:
